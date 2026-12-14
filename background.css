@@ -1,0 +1,167 @@
+body {
+    background: linear-gradient(130deg, #0b0714, #24104a, #4c1d95, #24104a, #0b0714);
+    background-size: 400% 400%;
+    animation: bgDrift 22s ease infinite;
+}
+
+@keyframes bgDrift {
+    0% {
+        background-position: 0% 50%;
+    }
+
+    50% {
+        background-position: 100% 50%;
+    }
+
+    to {
+        background-position: 0% 50%;
+    }
+}
+
+@media (max-width: 1279px) {
+    header nav > div.hidden[class~="lg:flex"].items-center.gap-3 {
+        display: flex !important;
+        position: absolute;
+        left: 50%;
+        z-index: 1;
+        width: max-content;
+        flex: none;
+        justify-content: center;
+        gap: 0.5rem;
+        transform: translateX(-50%);
+    }
+
+    header nav > div.hidden[class~="lg:flex"].items-center.gap-3 a {
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 0.75rem;
+        color: #fff;
+        padding: 0.5rem 0.75rem;
+        white-space: nowrap;
+    }
+
+    header nav > div.hidden[class~="lg:flex"].items-center.gap-3 a[href="register.html"] {
+        background: #f2ca50;
+        border-color: #f2ca50;
+        color: #131314;
+    }
+
+    #mobile-menu > div > div.pt-3.border-t {
+        display: none;
+    }
+
+    #mobile-menu-toggle {
+        display: grid;
+        place-items: center;
+        width: 2.5rem;
+        height: 2.5rem;
+        padding: 0;
+        border: 1px solid rgba(167, 139, 250, 0.35);
+        border-radius: 0.9rem;
+        background: rgba(167, 139, 250, 0.08);
+        color: #f2ca50;
+        transition: background-color 180ms ease, border-color 180ms ease, transform 180ms ease;
+    }
+
+    #mobile-menu-toggle:hover {
+        border-color: rgba(167, 139, 250, 0.7);
+        background: rgba(167, 139, 250, 0.16);
+    }
+
+    #mobile-menu-toggle:active {
+        transform: scale(0.94);
+    }
+
+    #mobile-menu-toggle:focus-visible {
+        outline: 2px solid #f2ca50;
+        outline-offset: 3px;
+    }
+
+    #mobile-menu-toggle .material-symbols-outlined {
+        position: relative;
+        display: block;
+        width: 1.375rem;
+        height: 1.125rem;
+        background: linear-gradient(currentColor, currentColor) center / 100% 2px no-repeat;
+        font-size: 0;
+        line-height: 0;
+        transition: background-size 180ms ease;
+    }
+
+    #mobile-menu-toggle .material-symbols-outlined::before,
+    #mobile-menu-toggle .material-symbols-outlined::after {
+        position: absolute;
+        left: 0;
+        width: 100%;
+        height: 2px;
+        border-radius: 9999px;
+        background: currentColor;
+        content: "";
+        transition: transform 180ms ease;
+    }
+
+    #mobile-menu-toggle .material-symbols-outlined::before {
+        top: 2px;
+    }
+
+    #mobile-menu-toggle .material-symbols-outlined::after {
+        bottom: 2px;
+    }
+
+    #mobile-menu-toggle[aria-expanded="true"] .material-symbols-outlined {
+        background-size: 0 2px;
+    }
+
+    #mobile-menu-toggle[aria-expanded="true"] .material-symbols-outlined::before {
+        transform: translateY(6px) rotate(45deg);
+    }
+
+    #mobile-menu-toggle[aria-expanded="true"] .material-symbols-outlined::after {
+        transform: translateY(-6px) rotate(-45deg);
+    }
+}
+
+@media (max-width: 639px) {
+    header nav > div.hidden[class~="lg:flex"].items-center.gap-3 {
+        gap: 0.25rem;
+    }
+
+    header nav > div.hidden[class~="lg:flex"].items-center.gap-3 a {
+        padding: 0.45rem 0.55rem;
+        font-size: 0.625rem;
+        letter-spacing: 0.08em;
+    }
+
+    header nav > a:first-child img {
+        max-width: 5rem;
+        height: 1.75rem;
+        object-fit: contain;
+    }
+}
+
+@media (max-width: 359px) {
+    header nav > a:first-child img {
+        max-width: 3.75rem;
+    }
+
+    header nav > div.hidden[class~="lg:flex"].items-center.gap-3 {
+        gap: 0.1rem;
+    }
+
+    header nav > div.hidden[class~="lg:flex"].items-center.gap-3 a {
+        padding: 0.35rem 0.3rem;
+        font-size: 0.6rem;
+        letter-spacing: 0.04em;
+    }
+}
+
+@media (max-width: 319px) {
+    header nav > a:first-child img {
+        max-width: 3rem;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    body {
+        animation: none;
+    }
+}
