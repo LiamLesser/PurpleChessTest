@@ -28,6 +28,18 @@ const elements = {
     accountAvatar: document.getElementById("store-account-avatar"),
     accountAvatarFallback: document.getElementById("store-account-avatar-fallback"),
     ownerRefill: document.getElementById("store-owner-refill"),
+    ownerAccountsToggle: document.getElementById("store-owner-accounts-toggle"),
+    ownerAccountsPanel: document.getElementById("owner-accounts-panel"),
+    ownerAccountsClose: document.getElementById("owner-accounts-close"),
+    ownerAccountsStatus: document.getElementById("owner-accounts-status"),
+    ownerAccountRows: document.getElementById("owner-account-rows"),
+    ownerAccountsPrevious: document.getElementById("owner-accounts-previous"),
+    ownerAccountsNext: document.getElementById("owner-accounts-next"),
+    ownerAccountsPage: document.getElementById("owner-accounts-page"),
+    ownerCommandForm: document.getElementById("owner-command-form"),
+    ownerCommandInput: document.getElementById("owner-command-input"),
+    ownerCommandSubmit: document.getElementById("owner-command-submit"),
+    ownerCommandLog: document.getElementById("owner-command-log"),
     saleError: document.getElementById("store-sale-load-error"),
     saleBanner: document.getElementById("store-sale-banner"),
     saleBannerFrame: document.getElementById("sale-banner-frame"),
@@ -97,6 +109,10 @@ let promotionSaveInProgress = false;
 let promotionDeleteInProgress = false;
 let authStateReady = false;
 let accountRequestId = 0;
+let ownerAccountsRequestId = 0;
+let ownerAccountsCurrentPage = 1;
+let ownerAccountsPageCount = 1;
+let ownerCommandInProgress = false;
 let accountLoadingUserId = null;
 let toastTimeoutId = null;
 let renderedPriceMode = "";
@@ -619,6 +635,10 @@ function renderSignedOut() {
     currentAccount = null;
     ownerPromotion = null;
     canManagePromotions = false;
+    ownerAccountsRequestId += 1;
+    elements.ownerAccountsToggle.classList.add("hidden");
+    elements.ownerAccountsToggle.setAttribute("aria-expanded", "false");
+    elements.ownerAccountsPanel.classList.add("hidden");
     elements.accountName.textContent = "Not signed in";
     elements.accountLinkState.textContent = "Sign in to view your account";
     elements.PurpleCoinBalance.textContent = "PurpleCoin balance: —";
@@ -691,6 +711,7 @@ function renderAccount() {
         : "PurpleChess account";
     elements.PurpleCoinBalance.textContent = `${formatPurpleCoin(currentAccount.balancePurpleCoin)} available`;
     elements.ownerRefill.classList.toggle("hidden", !currentAccount.isOwner);
+    elements.ownerAccountsToggle.classList.toggle("hidden", !currentAccount.isOwner);
     setAccountStatus(currentAccount.isOwner
         ? "Owner wallet. Refill resets the balance to 5,000,000 PurpleCoin."
         : `${currentAccount.totalGames.toLocaleString()} eligible games · ${formatPurpleCoin(currentAccount.earnedPurpleCoin)} earned · ${formatPurpleCoin(currentAccount.spentPurpleCoin)} spent`);
@@ -743,6 +764,186 @@ async function invokeStoreData(body) {
         throw new Error(error.message || "The store request failed.");
     }
     return data;
+}
+
+function addOwnerCommandLog(message, isError = false) {
+    const entry = document.createElement("li");
+    entry.className = isError ? "text-red-400" : "text-zinc-300";
+    entry.textContent = message;
+    elements.ownerCommandLog.append(entry);
+    while (elements.ownerCommandLog.children.length > 50) {
+        elements.ownerCommandLog.firstElementChild.remove();
+    }
+    elements.ownerCommandLog.scrollTop = elements.ownerCommandLog.scrollHeight;
+}
+
+function setOwnerAccountsStatus(message, isError = false) {
+    elements.ownerAccountsStatus.textContent = message;
+    elements.ownerAccountsStatus.classList.toggle("text-red-400", isError);
+    elements.ownerAccountsStatus.classList.toggle("text-zinc-400", !isError);
+}
+
+async function loadOwnerAccounts(page = 1) {
+    if (!currentSession || !currentAccount?.isOwner) return;
+
+    const requestId = ++ownerAccountsRequestId;
+    const authRequestId = accountRequestId;
+    setOwnerAccountsStatus("Loading accounts and calculating current balances...");
+    elements.ownerAccountsRows.replaceChildren();
+
+    try {
+        const data = await invokeStoreData({ action: "ownerAccounts", page });
+        if (requestId !== ownerAccountsRequestId
+            || authRequestId !== accountRequestId
+            || !currentAccount?.isOwner) return;
+        if (!data || !Array.isArray(data.accounts)
+            || !Number.isInteger(data.page)
+            || !Number.isInteger(data.pageCount)
+            || !Number.isInteger(data.pageSize)
+            || !Number.isInteger(data.total)) {
+            throw new Error("The store returned an invalid account list.");
+        }
+
+        let unavailableCount = 0;
+        const rows = data.accounts.map((account) => {
+            if (!account || typeof account.username !== "string"
+                || typeof account.chessUsername !== "string"
+                || typeof account.isOwner !== "boolean"
+                || (account.balancePurpleCoin !== null
+                    && !Number.isFinite(Number(account.balancePurpleCoin)))) {
+                throw new Error("The store returned an invalid account balance.");
+            }
+
+            const row = document.createElement("tr");
+            row.className = "text-sm text-zinc-300 font-tech";
+            const forumName = document.createElement("td");
+            forumName.className = "px-4 py-3 font-bold text-white";
+            forumName.textContent = account.isOwner ? `${account.username} (owner)` : account.username;
+            const chessName = document.createElement("td");
+            chessName.className = "px-4 py-3";
+            chessName.textContent = account.chessUsername || "Not linked";
+            const balance = document.createElement("td");
+            balance.className = "px-4 py-3 text-right font-bold text-primary";
+            if (account.balancePurpleCoin === null) {
+                balance.textContent = "Unavailable";
+                if (typeof account.balanceError === "string") balance.title = account.balanceError;
+                unavailableCount += 1;
+            } else {
+                balance.textContent = formatPurpleCoin(Number(account.balancePurpleCoin));
+            }
+            row.append(forumName, chessName, balance);
+            return row;
+        });
+
+        if (rows.length === 0) {
+            const emptyRow = document.createElement("tr");
+            const emptyCell = document.createElement("td");
+            emptyCell.colSpan = 3;
+            emptyCell.className = "px-4 py-4 text-sm text-zinc-400 font-tech";
+            emptyCell.textContent = "No accounts found.";
+            emptyRow.append(emptyCell);
+            rows.push(emptyRow);
+        }
+        elements.ownerAccountsRows.replaceChildren(...rows);
+        ownerAccountsCurrentPage = data.page;
+        ownerAccountsPageCount = data.pageCount;
+        elements.ownerAccountsPage.textContent = `Page ${data.page} of ${data.pageCount}`;
+        elements.ownerAccountsPrevious.disabled = data.page <= 1;
+        elements.ownerAccountsNext.disabled = data.page >= data.pageCount;
+        const firstAccount = data.total === 0 ? 0 : (data.page - 1) * data.pageSize + 1;
+        const lastAccount = Math.min(data.page * data.pageSize, data.total);
+        setOwnerAccountsStatus(
+            `Showing ${firstAccount}–${lastAccount} of ${data.total} accounts.`
+                + (unavailableCount > 0
+                    ? ` ${unavailableCount} balance${unavailableCount === 1 ? " is" : "s are"} unavailable; hover over it for details.`
+                    : ""),
+            unavailableCount > 0,
+        );
+    } catch (error) {
+        if (requestId !== ownerAccountsRequestId || authRequestId !== accountRequestId) return;
+        setOwnerAccountsStatus(error.message || "The account list could not be loaded.", true);
+        const row = document.createElement("tr");
+        const message = document.createElement("td");
+        message.colSpan = 3;
+        message.className = "px-4 py-4 text-sm text-red-400 font-tech";
+        message.textContent = error.message || "The account list could not be loaded.";
+        row.append(message);
+        elements.ownerAccountsRows.replaceChildren(row);
+    }
+}
+
+async function runOwnerCommand(event) {
+    event.preventDefault();
+    if (ownerCommandInProgress || !currentSession || !currentAccount?.isOwner) return;
+
+    const rawCommand = elements.ownerCommandInput.value.trim();
+    const ownerUserId = currentSession.user.id;
+    const parts = rawCommand.split(/\s+/);
+    const command = parts[0]?.toLowerCase();
+    if (command === "/help" && parts.length === 1) {
+        addOwnerCommandLog("Commands: /balance username · /pay amount username · /take amount username · /setbalance amount username");
+        elements.ownerCommandInput.value = "";
+        return;
+    }
+
+    const expectsBalance = command === "/balance";
+    const validBalanceCommand = expectsBalance && parts.length === 2;
+    const validEditCommand = ["/pay", "/take", "/setbalance"].includes(command)
+        && parts.length === 3;
+    if (!validBalanceCommand && !validEditCommand) {
+        addOwnerCommandLog("Invalid command. Enter /help to see command formats.", true);
+        return;
+    }
+
+    const username = expectsBalance ? parts[1] : parts[2];
+    if (!/^[A-Za-z0-9_-]{3,25}$/.test(username)) {
+        addOwnerCommandLog("Enter a valid account username.", true);
+        return;
+    }
+
+    let amount;
+    if (validEditCommand) {
+        if (!/^\d+$/.test(parts[1])) {
+            addOwnerCommandLog("The amount must be a whole number.", true);
+            return;
+        }
+        amount = Number(parts[1]);
+        if (!Number.isSafeInteger(amount) || amount > 2_147_483_647
+            || (command !== "/setbalance" && amount === 0)) {
+            addOwnerCommandLog("Enter a supported positive amount; /setbalance may use 0.", true);
+            return;
+        }
+    }
+
+    ownerCommandInProgress = true;
+    elements.ownerCommandSubmit.disabled = true;
+    try {
+        const data = await invokeStoreData({
+            action: "ownerCommand",
+            operation: command.slice(1),
+            username,
+            ...(amount === undefined ? {} : { amount }),
+        });
+        if (currentSession?.user.id !== ownerUserId || !currentAccount?.isOwner) return;
+        if (!data || typeof data.username !== "string"
+            || !Number.isFinite(Number(data.balancePurpleCoin))) {
+            throw new Error("The store returned an invalid balance command result.");
+        }
+
+        const formattedBalance = formatPurpleCoin(Number(data.balancePurpleCoin));
+        if (command === "/balance") {
+            addOwnerCommandLog(`${data.username} has ${formattedBalance}.`);
+        } else {
+            addOwnerCommandLog(`${command} completed for ${data.username}. New balance: ${formattedBalance}.`);
+            await loadOwnerAccounts(ownerAccountsCurrentPage);
+        }
+        elements.ownerCommandInput.value = "";
+    } catch (error) {
+        addOwnerCommandLog(error.message || "The command could not be completed.", true);
+    } finally {
+        ownerCommandInProgress = false;
+        elements.ownerCommandSubmit.disabled = false;
+    }
 }
 
 async function invokeStore(body) {
@@ -799,6 +1000,8 @@ async function syncSession(session) {
     if (nextUserId === previousUserId
         && (currentAccount || accountLoadingUserId === nextUserId)) return;
 
+    ownerAccountsRequestId += 1;
+    ownerAccountsCurrentPage = 1;
     const requestId = ++accountRequestId;
     accountLoadingUserId = nextUserId;
     currentAccount = null;
@@ -810,6 +1013,9 @@ async function syncSession(session) {
     elements.promotionDelete.disabled = true;
     elements.promotionSave.disabled = true;
     elements.ownerRefill.classList.add("hidden");
+    elements.ownerAccountsToggle.classList.add("hidden");
+    elements.ownerAccountsToggle.setAttribute("aria-expanded", "false");
+    elements.ownerAccountsPanel.classList.add("hidden");
     elements.accountName.textContent = session.user.email || "Signed-in member";
     elements.accountAvatar.removeAttribute("src");
     elements.accountAvatar.classList.add("hidden");
@@ -834,6 +1040,8 @@ async function syncSession(session) {
         if (requestId !== accountRequestId) return;
         currentAccount = null;
         elements.ownerRefill.classList.add("hidden");
+        elements.ownerAccountsToggle.classList.add("hidden");
+        elements.ownerAccountsPanel.classList.add("hidden");
         elements.PurpleCoinBalance.textContent = "PurpleCoin balance unavailable";
         setAccountStatus(error.message || "Your PurpleCoin balance could not be loaded.", true);
         const unavailable = document.createElement("li");
@@ -1024,8 +1232,32 @@ function setSaleManagerCollapsed(collapsed, persist = true) {
     }
 }
 
+function toggleOwnerAccounts(show) {
+    if (!currentAccount?.isOwner) return;
+    elements.ownerAccountsPanel.classList.toggle("hidden", !show);
+    elements.ownerAccountsToggle.setAttribute("aria-expanded", String(show));
+    if (show) {
+        void loadOwnerAccounts(ownerAccountsCurrentPage);
+    } else {
+        ownerAccountsRequestId += 1;
+    }
+}
+
 function initializeStore() {
     elements.ownerRefill.addEventListener("click", refillOwnerWallet);
+    elements.ownerAccountsToggle.addEventListener("click", () => {
+        toggleOwnerAccounts(elements.ownerAccountsToggle.getAttribute("aria-expanded") !== "true");
+    });
+    elements.ownerAccountsClose.addEventListener("click", () => toggleOwnerAccounts(false));
+    elements.ownerAccountsPrevious.addEventListener("click", () => {
+        if (ownerAccountsCurrentPage > 1) void loadOwnerAccounts(ownerAccountsCurrentPage - 1);
+    });
+    elements.ownerAccountsNext.addEventListener("click", () => {
+        if (ownerAccountsCurrentPage < ownerAccountsPageCount) {
+            void loadOwnerAccounts(ownerAccountsCurrentPage + 1);
+        }
+    });
+    elements.ownerCommandForm.addEventListener("submit", runOwnerCommand);
     elements.purchaseHistoryToggle.addEventListener("click", () => {
         setPurchaseHistoryCollapsed(
             elements.purchaseHistoryToggle.getAttribute("aria-expanded") === "true",
