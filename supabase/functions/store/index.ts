@@ -4,6 +4,7 @@ const CHESS_API_URL = "https://api.chess.com/pub";
 const CLUB_ID = "purplechess";
 const USERNAME_PATTERN = /^[A-Za-z0-9_-]{3,25}$/;
 const OWNER_WALLET_MAX = 5_000_000;
+const OWNER_ACCOUNTS_PAGE_SIZE = 20;
 const COMMUNITY_RANKS = new Set(["VIP Rank", "MVP Rank", "Titan Rank", "Legend Rank"]);
 const EMPTY_GAME_SUMMARY: GameSummary = {
     regularGames: 0,
@@ -216,11 +217,7 @@ function isClubMember(value: unknown): value is { username: string; joined: unkn
         && "joined" in value;
 }
 
-async function getMembership(chessUsername: string) {
-    if (!USERNAME_PATTERN.test(chessUsername)) {
-        throw new StoreError("Your profile does not have a valid Chess.com username.", 409);
-    }
-
+async function getClubMemberships(): Promise<Map<string, { username: string; joinedAt: number }>> {
     const [club, members] = await Promise.all([
         fetchChessJson(`${CHESS_API_URL}/club/${CLUB_ID}`, "The PurpleChess club profile"),
         fetchChessJson(`${CHESS_API_URL}/club/${CLUB_ID}/members`, "The PurpleChess member list"),
@@ -237,22 +234,36 @@ async function getMembership(chessUsername: string) {
         throw new StoreError("Chess.com returned an invalid PurpleChess member list.", 502);
     }
 
-    const member = memberGroups
-        .flat()
-        .find((entry): entry is { username: string; joined: unknown } =>
-            isClubMember(entry)
-            && entry.username.toLowerCase() === chessUsername.toLowerCase(),
-        );
+    const memberships = new Map<string, { username: string; joinedAt: number }>();
+    for (const group of memberGroups) {
+        for (const entry of group) {
+            if (!isClubMember(entry)) continue;
+            const joinedAt = Number(entry.joined);
+            if (Number.isFinite(joinedAt) && joinedAt > 0) {
+                memberships.set(entry.username.toLowerCase(), {
+                    username: entry.username,
+                    joinedAt,
+                });
+            }
+        }
+    }
+    return memberships;
+}
+
+async function getMembership(
+    chessUsername: string,
+    knownMemberships?: Map<string, { username: string; joinedAt: number }>,
+) {
+    if (!USERNAME_PATTERN.test(chessUsername)) {
+        throw new StoreError("Your profile does not have a valid Chess.com username.", 409);
+    }
+
+    const memberships = knownMemberships ?? await getClubMemberships();
+    const member = memberships.get(chessUsername.toLowerCase());
     if (!member) {
         throw new StoreError("Your linked Chess.com account is not a current PurpleChess member.", 403);
     }
-
-    const joinedAt = Number(member.joined);
-    if (!Number.isFinite(joinedAt) || joinedAt <= 0) {
-        throw new StoreError("Chess.com did not provide a valid club join date.", 502);
-    }
-
-    return { username: member.username, joinedAt };
+    return member;
 }
 
 async function getGameSummary(username: string, joinedAt: number): Promise<GameSummary> {
@@ -317,23 +328,52 @@ async function getGameSummary(username: string, joinedAt: number): Promise<GameS
 }
 
 async function getPurchases(adminClient: ReturnType<typeof createClient>, userId: string): Promise<Purchase[]> {
-    const { data, error } = await adminClient
-        .from("store_purchases")
-        .select("id, item_name, price_gold, purchased_at")
-        .eq("user_id", userId)
-        .order("purchased_at", { ascending: false });
+    const rows: StorePurchaseRow[] = [];
+    for (let offset = 0; ; offset += 1000) {
+        const { data, error } = await adminClient
+            .from("store_purchases")
+            .select("id, item_name, price_gold, purchased_at")
+            .eq("user_id", userId)
+            .order("purchased_at", { ascending: false })
+            .order("id", { ascending: true })
+            .range(offset, offset + 999);
 
-    if (error) {
-        console.error("Could not load store purchase history.", error.message);
-        throw new StoreError("Your purchase history could not be loaded.", 500);
+        if (error) {
+            console.error("Could not load store purchase history.", error.message);
+            throw new StoreError("Your purchase history could not be loaded.", 500);
+        }
+        const batch = data ?? [];
+        rows.push(...batch);
+        if (batch.length < 1000) break;
     }
 
-    return (data ?? []).map((row) => ({
+    return rows.map((row) => ({
         id: String(row.id),
         item_name: String(row.item_name),
         price_PurpleCoin: Number(row.price_gold),
         purchased_at: String(row.purchased_at),
     }));
+}
+
+async function getBalanceAdjustment(
+    adminClient: ReturnType<typeof createClient>,
+    userId: string,
+): Promise<number> {
+    const { data, error } = await adminClient
+        .from("store_balance_adjustments")
+        .select("adjustment_gold")
+        .eq("user_id", userId)
+        .maybeSingle();
+    if (error) {
+        console.error("Could not load a store balance adjustment.", error.message);
+        throw new StoreError("The PurpleCoin balance could not be loaded.", 500);
+    }
+
+    const adjustment = Number(data?.adjustment_gold ?? 0);
+    if (!Number.isInteger(adjustment)) {
+        throw new StoreError("The store returned an invalid balance adjustment.", 500);
+    }
+    return adjustment;
 }
 
 async function getOwnerWallet(
@@ -413,11 +453,16 @@ async function getAccountSnapshot(
     profile: StoreProfile,
     games: GameSummary,
 ) {
-    const purchases = await getPurchases(adminClient, userId);
+    const [purchases, balanceAdjustment] = await Promise.all([
+        getPurchases(adminClient, userId),
+        profile.is_owner ? Promise.resolve(0) : getBalanceAdjustment(adminClient, userId),
+    ]);
     const spentPurpleCoin = purchases.reduce((total, purchase) => total + purchase.price_PurpleCoin, 0);
     const balancePurpleCoin = profile.is_owner
         ? await getOwnerWallet(adminClient, userId)
-        : Math.max(0, Math.round((games.earnedPurpleCoin - spentPurpleCoin) * 100) / 100);
+        : Math.max(0, Math.round(
+            (games.earnedPurpleCoin + balanceAdjustment - spentPurpleCoin) * 100,
+        ) / 100);
 
     return {
         username: profile.username,
@@ -428,6 +473,171 @@ async function getAccountSnapshot(
         balancePurpleCoin,
         purchases,
     };
+}
+
+async function findStoreProfile(
+    adminClient: ReturnType<typeof createClient>,
+    username: string,
+) {
+    if (!USERNAME_PATTERN.test(username)) {
+        throw new StoreError("Enter a valid account username.", 400);
+    }
+
+    const exactPattern = username.replaceAll("_", "\\_");
+    const [forumResult, chessResult] = await Promise.all([
+        adminClient.from("forum_profiles")
+            .select("user_id, username, chess_username, is_owner")
+            .ilike("username", exactPattern)
+            .maybeSingle(),
+        adminClient.from("forum_profiles")
+            .select("user_id, username, chess_username, is_owner")
+            .ilike("chess_username", exactPattern)
+            .maybeSingle(),
+    ]);
+    if (forumResult.error || chessResult.error) {
+        console.error(
+            "Could not look up the store balance command target.",
+            forumResult.error?.message ?? chessResult.error?.message,
+        );
+        throw new StoreError("The requested account could not be looked up.", 500);
+    }
+
+    const profiles = [forumResult.data, chessResult.data]
+        .filter((profile) => profile !== null)
+        .filter((profile, index, all) =>
+            all.findIndex((candidate) => candidate.user_id === profile.user_id) === index,
+        );
+    if (profiles.length === 0) {
+        throw new StoreError(`No account was found for "${username}".`, 404);
+    }
+    if (profiles.length > 1) {
+        throw new StoreError("That name matches more than one account. Use the exact PurpleChess username.", 409);
+    }
+    return profiles[0];
+}
+
+async function getOwnerAccounts(
+    adminClient: ReturnType<typeof createClient>,
+    requestedPage: number,
+) {
+    const pageSize = OWNER_ACCOUNTS_PAGE_SIZE;
+    const { count, error: countError } = await adminClient
+        .from("forum_profiles")
+        .select("user_id", { count: "exact", head: true });
+    if (countError || count === null) {
+        console.error("Could not count store accounts.", countError?.message);
+        throw new StoreError("The account list could not be loaded.", 500);
+    }
+
+    const pageCount = Math.max(1, Math.ceil(count / pageSize));
+    const page = Math.min(requestedPage, pageCount);
+    const { data: profiles, error: profilesError } = await adminClient
+        .from("forum_profiles")
+        .select("user_id, username, chess_username, is_owner")
+        .order("username")
+        .range((page - 1) * pageSize, page * pageSize - 1);
+    if (profilesError) {
+        console.error("Could not load store accounts.", profilesError.message);
+        throw new StoreError("The account list could not be loaded.", 500);
+    }
+
+    const userIds = (profiles ?? []).map((profile) => String(profile.user_id));
+    if (userIds.length === 0) {
+        return { accounts: [], page, pageCount, pageSize, total: count };
+    }
+
+    const purchaseRowsPromise = (async () => {
+        const rows: { id: string; user_id: string; price_gold: number }[] = [];
+        for (let offset = 0; ; offset += 1000) {
+            const { data, error } = await adminClient
+                .from("store_purchases")
+                .select("id, user_id, price_gold")
+                .in("user_id", userIds)
+                .order("id")
+                .range(offset, offset + 999);
+            if (error) {
+                console.error("Could not load purchase totals for store accounts.", error.message);
+                throw new StoreError("Account balances could not be loaded.", 500);
+            }
+            const batch = data ?? [];
+            rows.push(...batch);
+            if (batch.length < 1000) return rows;
+        }
+    })();
+    const [purchaseRows, adjustmentResult, walletResult] = await Promise.all([
+        purchaseRowsPromise,
+        adminClient.from("store_balance_adjustments").select("user_id, adjustment_gold").in("user_id", userIds),
+        adminClient.from("store_owner_wallets").select("user_id, balance_gold").in("user_id", userIds),
+    ]);
+    const queryError = adjustmentResult.error ?? walletResult.error;
+    if (queryError) {
+        console.error("Could not load account balance data.", queryError.message);
+        throw new StoreError("Account balances could not be loaded.", 500);
+    }
+
+    const spentByUser = new Map<string, number>();
+    for (const purchase of purchaseRows) {
+        const userId = String(purchase.user_id);
+        spentByUser.set(userId, (spentByUser.get(userId) ?? 0) + Number(purchase.price_gold));
+    }
+    const adjustmentsByUser = new Map(
+        (adjustmentResult.data ?? []).map((row) => [String(row.user_id), Number(row.adjustment_gold)]),
+    );
+    const ownerWallets = new Map(
+        (walletResult.data ?? []).map((row) => [String(row.user_id), Number(row.balance_gold)]),
+    );
+    const memberProfiles = (profiles ?? []).filter((profile) =>
+        !profile.is_owner && typeof profile.chess_username === "string" && profile.chess_username,
+    );
+    const memberships = memberProfiles.length > 0 ? await getClubMemberships() : new Map();
+    const balances = new Map<string, { balancePurpleCoin: number | null; balanceError?: string }>();
+    let nextProfile = 0;
+
+    async function balanceWorker() {
+        while (nextProfile < memberProfiles.length) {
+            const profile = memberProfiles[nextProfile++];
+            const userId = String(profile.user_id);
+            try {
+                const membership = await getMembership(profile.chess_username, memberships);
+                const games = await getGameSummary(membership.username, membership.joinedAt);
+                const balance = Math.max(
+                    0,
+                    Math.round((
+                        games.earnedPurpleCoin
+                        + (adjustmentsByUser.get(userId) ?? 0)
+                        - (spentByUser.get(userId) ?? 0)
+                    ) * 100) / 100,
+                );
+                balances.set(userId, { balancePurpleCoin: balance });
+            } catch (error) {
+                const message = error instanceof Error ? error.message : "Balance could not be calculated.";
+                console.error(`Could not calculate the balance for ${profile.username}.`, message);
+                balances.set(userId, { balancePurpleCoin: null, balanceError: message });
+            }
+        }
+    }
+
+    await Promise.all(
+        Array.from({ length: Math.min(3, memberProfiles.length) }, balanceWorker),
+    );
+
+    const accounts = (profiles ?? []).map((profile) => {
+        const userId = String(profile.user_id);
+        const balance = profile.is_owner
+            ? { balancePurpleCoin: ownerWallets.get(userId) ?? OWNER_WALLET_MAX }
+            : balances.get(userId) ?? {
+                balancePurpleCoin: null,
+                balanceError: "No linked Chess.com account is available to calculate this balance.",
+            };
+        return {
+            username: String(profile.username),
+            chessUsername: typeof profile.chess_username === "string" ? profile.chess_username : "",
+            isOwner: Boolean(profile.is_owner),
+            ...balance,
+        };
+    });
+
+    return { accounts, page, pageCount, pageSize, total: count };
 }
 
 Deno.serve(async (request) => {
@@ -462,7 +672,9 @@ Deno.serve(async (request) => {
                 && body.action !== "recentBuyer"
                 && body.action !== "promotion"
                 && body.action !== "savePromotion"
-                && body.action !== "deletePromotion")) {
+                && body.action !== "deletePromotion"
+                && body.action !== "ownerAccounts"
+                && body.action !== "ownerCommand")) {
             throw new StoreError("The store request is invalid.", 400);
         }
 
@@ -517,6 +729,100 @@ Deno.serve(async (request) => {
             chess_username: typeof profile.chess_username === "string" ? profile.chess_username : "",
             is_owner: profile.is_owner,
         };
+
+        if (body.action === "ownerAccounts" || body.action === "ownerCommand") {
+            if (!storeProfile.is_owner) {
+                throw new StoreError("Only the owner can view or change account balances.", 403);
+            }
+
+            if (body.action === "ownerAccounts") {
+                const page = body.page ?? 1;
+                if (typeof page !== "number" || !Number.isInteger(page) || page < 1) {
+                    throw new StoreError("Choose a valid account-list page.", 400);
+                }
+                return jsonResponse(await getOwnerAccounts(adminClient, Number(page)));
+            }
+
+            const operation = body.operation;
+            const username = body.username;
+            if (typeof operation !== "string"
+                || !["pay", "take", "setbalance", "balance"].includes(operation)
+                || typeof username !== "string") {
+                throw new StoreError("Use /help to see available balance commands.", 400);
+            }
+            const target = await findStoreProfile(adminClient, username);
+            if (target.is_owner) {
+                throw new StoreError("The owner wallet cannot be changed with member balance commands.", 400);
+            }
+            if (typeof target.chess_username !== "string" || !target.chess_username) {
+                throw new StoreError("That account has no linked Chess.com username, so its balance cannot be calculated.", 409);
+            }
+
+            const membership = await getMembership(target.chess_username);
+            const games = await getGameSummary(membership.username, membership.joinedAt);
+            const [purchases, balanceAdjustment] = await Promise.all([
+                getPurchases(adminClient, String(target.user_id)),
+                getBalanceAdjustment(adminClient, String(target.user_id)),
+            ]);
+            const spentPurpleCoin = purchases.reduce((total, purchase) => total + purchase.price_PurpleCoin, 0);
+            const currentBalance = Math.max(
+                0,
+                Math.round((
+                    games.earnedPurpleCoin + balanceAdjustment - spentPurpleCoin
+                ) * 100) / 100,
+            );
+
+            if (operation === "balance") {
+                return jsonResponse({
+                    username: target.username,
+                    chessUsername: target.chess_username,
+                    balancePurpleCoin: currentBalance,
+                });
+            }
+
+            const amount = body.amount;
+            if (typeof amount !== "number"
+                || !Number.isInteger(amount)
+                || amount < 0
+                || amount > 2_147_483_647
+                || (operation !== "setbalance" && amount === 0)) {
+                throw new StoreError("Enter a whole-number amount within the supported balance range.", 400);
+            }
+
+            const { data: updatedBalance, error: adjustmentError } = await adminClient.rpc(
+                "adjust_store_balance",
+                {
+                    p_owner_id: authData.user.id,
+                    p_target_user_id: target.user_id,
+                    p_operation: operation,
+                    p_amount: amount,
+                    p_earned_gold: games.earnedPurpleCoin,
+                },
+            );
+            if (adjustmentError) {
+                if (adjustmentError.code === "22023") {
+                    throw new StoreError(adjustmentError.message, 409);
+                }
+                if (adjustmentError.code === "P0002") {
+                    throw new StoreError("The target account was not found.", 404);
+                }
+                if (adjustmentError.code === "42501") {
+                    throw new StoreError("Only the owner can adjust store balances.", 403);
+                }
+                console.error("Could not update a member's PurpleCoin balance.", adjustmentError.message);
+                throw new StoreError("The balance could not be updated.", 500);
+            }
+            if (!Number.isInteger(Number(updatedBalance))) {
+                console.error("The balance adjustment returned an invalid balance.");
+                throw new StoreError("The balance was changed, but its updated value could not be loaded.", 500);
+            }
+
+            return jsonResponse({
+                username: target.username,
+                chessUsername: target.chess_username,
+                balancePurpleCoin: Number(updatedBalance),
+            });
+        }
 
         if (body.action === "refill" && !storeProfile.is_owner) {
             throw new StoreError("Only the owner can refill this wallet.", 403);
