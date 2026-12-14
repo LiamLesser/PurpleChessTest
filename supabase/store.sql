@@ -63,6 +63,12 @@ create table if not exists public.store_owner_wallets (
     updated_at timestamptz not null default now()
 );
 
+create table if not exists public.store_balance_adjustments (
+    user_id uuid primary key references auth.users (id) on delete cascade,
+    adjustment_gold integer not null default 0,
+    updated_at timestamptz not null default now()
+);
+
 create table if not exists public.store_promotions (
     id integer primary key check (id = 1),
     enabled boolean not null,
@@ -92,16 +98,19 @@ create index if not exists store_purchases_recent_idx
 alter table public.store_catalog enable row level security;
 alter table public.store_purchases enable row level security;
 alter table public.store_owner_wallets enable row level security;
+alter table public.store_balance_adjustments enable row level security;
 alter table public.store_promotions enable row level security;
 
 revoke all on public.store_catalog from anon, authenticated;
 revoke all on public.store_purchases from anon, authenticated;
 revoke all on public.store_owner_wallets from public, anon, authenticated;
+revoke all on public.store_balance_adjustments from public, anon, authenticated;
 revoke all on public.store_promotions from public, anon, authenticated;
 grant select on public.store_purchases to authenticated;
 grant select on public.forum_profiles to service_role;
 grant select on public.store_purchases to service_role;
 grant select on public.store_catalog to service_role;
+grant select on public.store_owner_wallets, public.store_balance_adjustments to service_role;
 
 drop policy if exists "Users can read their own store purchases" on public.store_purchases;
 create policy "Users can read their own store purchases"
@@ -351,6 +360,104 @@ begin
 end;
 $$;
 
+create or replace function public.adjust_store_balance(
+    p_owner_id uuid,
+    p_target_user_id uuid,
+    p_operation text,
+    p_amount integer,
+    p_earned_gold numeric
+)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+    owner_is_owner boolean;
+    target_is_owner boolean;
+    current_adjustment integer;
+    total_spent bigint;
+    updated_adjustment bigint;
+    updated_balance numeric;
+begin
+    if auth.role() is distinct from 'service_role' then
+        raise exception 'Store balances must be adjusted by the store service.'
+            using errcode = '42501';
+    end if;
+
+    if p_owner_id is null or p_target_user_id is null
+       or p_operation is null
+       or p_operation not in ('pay', 'take', 'setbalance')
+       or p_amount is null or p_amount < 0
+       or p_earned_gold is null
+       or p_earned_gold::text in ('NaN', 'Infinity', '-Infinity')
+       or p_earned_gold < 0
+       or (p_operation in ('pay', 'take') and p_amount = 0) then
+        raise exception 'The store balance command is invalid.'
+            using errcode = '22023';
+    end if;
+
+    select p.is_owner
+    into owner_is_owner
+    from public.forum_profiles as p
+    where p.user_id = p_owner_id
+    for update;
+    if not found or owner_is_owner is distinct from true then
+        raise exception 'Only the owner can adjust store balances.'
+            using errcode = '42501';
+    end if;
+
+    select p.is_owner
+    into target_is_owner
+    from public.forum_profiles as p
+    where p.user_id = p_target_user_id
+    for update;
+    if not found then
+        raise exception 'The target account was not found.'
+            using errcode = 'P0002';
+    end if;
+    if target_is_owner then
+        raise exception 'The owner wallet cannot be adjusted with member balance commands.'
+            using errcode = '22023';
+    end if;
+
+    select coalesce(sum(p.price_gold), 0)::bigint
+    into total_spent
+    from public.store_purchases as p
+    where p.user_id = p_target_user_id;
+
+    select coalesce((
+        select a.adjustment_gold
+        from public.store_balance_adjustments as a
+        where a.user_id = p_target_user_id
+    ), 0)
+    into current_adjustment;
+
+    if p_operation = 'pay' then
+        updated_adjustment := current_adjustment::bigint + p_amount;
+    elsif p_operation = 'take' then
+        updated_adjustment := current_adjustment::bigint - p_amount;
+    else
+        updated_adjustment := p_amount::numeric - p_earned_gold + total_spent;
+    end if;
+
+    updated_balance := p_earned_gold + updated_adjustment - total_spent;
+    if updated_adjustment not between -2147483648 and 2147483647
+       or updated_balance not between 0 and 2147483647 then
+        raise exception 'That command would put the account balance outside the supported range.'
+            using errcode = '22023';
+    end if;
+
+    insert into public.store_balance_adjustments (user_id, adjustment_gold)
+    values (p_target_user_id, updated_adjustment::integer)
+    on conflict (user_id) do update
+    set adjustment_gold = excluded.adjustment_gold,
+        updated_at = now();
+
+    return updated_balance::integer;
+end;
+$$;
+
 create or replace function public.purchase_store_items(
     p_user_id uuid,
     p_item_names text[],
@@ -367,6 +474,7 @@ declare
     spent_gold numeric;
     new_balance numeric;
     owner_balance integer;
+    balance_adjustment integer;
     created_purchases jsonb;
     account_is_owner boolean;
     active_discount integer;
@@ -440,7 +548,12 @@ begin
 
         new_balance := owner_balance;
     else
-        new_balance := p_earned_gold - spent_gold;
+        select coalesce(a.adjustment_gold, 0)
+        into balance_adjustment
+        from public.store_balance_adjustments as a
+        where a.user_id = p_user_id;
+
+        new_balance := p_earned_gold + coalesce(balance_adjustment, 0) - spent_gold;
     end if;
 
     if new_balance < total_cost then
@@ -520,6 +633,11 @@ grant execute on function public.get_store_owner_wallet(uuid)
 revoke all on function public.refill_store_owner_wallet(uuid)
     from public, anon, authenticated;
 grant execute on function public.refill_store_owner_wallet(uuid)
+    to service_role;
+
+revoke all on function public.adjust_store_balance(uuid, uuid, text, integer, numeric)
+    from public, anon, authenticated;
+grant execute on function public.adjust_store_balance(uuid, uuid, text, integer, numeric)
     to service_role;
 
 revoke all on function public.purchase_store_items(uuid, text[], numeric)
