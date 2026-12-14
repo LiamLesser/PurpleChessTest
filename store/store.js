@@ -32,7 +32,7 @@ const elements = {
     ownerAccountsPanel: document.getElementById("owner-accounts-panel"),
     ownerAccountsClose: document.getElementById("owner-accounts-close"),
     ownerAccountsStatus: document.getElementById("owner-accounts-status"),
-    ownerAccountRows: document.getElementById("owner-account-rows"),
+    ownerAccountsRows: document.getElementById("owner-account-rows"),
     ownerAccountsPrevious: document.getElementById("owner-accounts-previous"),
     ownerAccountsNext: document.getElementById("owner-accounts-next"),
     ownerAccountsPage: document.getElementById("owner-accounts-page"),
