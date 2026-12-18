@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<!-- saved from url=(0014)about:internet -->
+<html lang="en"><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+	
+	<title>Player Statistics for PurpleChess MC</title>
+	<meta name="author" content="Listforge">
+	<script src="./jquery.min.js"></script>
+	<script src="./Chart.bundle.min.js"></script>
+<script src="./main.js"></script></head>
+<body style="background-color:transparent" marginwidth="0" marginheight="0"><iframe class="chartjs-hidden-iframe" style="width: 100%; display: block; border: 0px; height: 0px; margin: 0px; position: absolute; inset: 0px;" src="./saved_resource(1).html"></iframe>
+<canvas id="chartdiv" width="960" height="300" style="width:960px;height:300px;margin-left:10px;margin-right:10px;"></canvas>
+
+<script type="text/javascript">
+<!--
+
+$(document).ready(function(){
+
+	var data = {
+		labels: [
+						"2026-11-03",
+						"2026-11-04",
+						"2026-11-05",
+						"2026-11-06",
+						"2026-11-07",
+						"2026-11-08",
+						"2026-11-09",
+						"2026-11-10",
+						"2026-11-11",
+						"2026-11-12",
+						"2026-11-13",
+						"2026-11-14",
+						"2026-11-15",
+						"2026-11-16",
+						"2026-11-17",
+						"2026-11-18",
+						"2026-11-19",
+						"2026-11-20",
+						"2026-11-21",
+						"2026-11-22",
+						"2026-11-23",
+						"2026-11-24",
+						"2026-11-25",
+						"2026-11-26",
+						"2026-11-27",
+						"2026-11-28",
+						"2026-11-29",
+						"2026-11-30",
+					],
+		datasets: [
+			{
+				label: "Max. Players Connected",
+				fill: false,
+				data: [
+										271,
+										269,
+										317,
+										303,
+										313,
+										296,
+										285,
+										277,
+										275,
+										275,
+										272,
+										300,
+										287,
+										243,
+										246,
+										245,
+										248,
+										279,
+										305,
+										330,
+										266,
+										270,
+										295,
+										282,
+										298,
+										267,
+										276,
+										267,
+									],
+				borderColor: "#337ab7",
+				pointBackgroundColor: "#337ab7",
+			},
+			{
+				label: "Max. Players Connected (Previous 28 days)",
+				fill: false,
+				data: [
+										304,
+										282,
+										287,
+										311,
+										304,
+										328,
+										308,
+										285,
+										269,
+										275,
+										281,
+										287,
+										316,
+										264,
+										295,
+										264,
+										286,
+										291,
+										303,
+										307,
+										312,
+										288,
+										266,
+										259,
+										275,
+										300,
+										272,
+										241,
+									],
+				borderColor: "#90a4ae",
+				pointBackgroundColor: "#90a4ae",
+			}]
+	};
+
+	var ctx = $("#chartdiv");
+	var chartdiv = new Chart(ctx, {
+		type: 'line',
+		data: data,
+		options: {
+			responsive: false,
+			legend: {
+				display: true,
+				position: 'bottom'
+			},
+			scales: {
+				yAxes: [{
+					ticks: {
+						min: 0,
+                        beginAtZero: true
+					}
+				}]
+			},
+			title: {
+				display: true,
+				text: 'Max. Players Connected Statistics for "PurpleChess MC"',
+				fontFamily: 'Helvetica',
+				fontSize: 20,
+				fontStyle: ''
+			},
+			tooltips: {
+				enabled: true,
+				mode: 'single',
+				callbacks: {
+					title: function(tooltipItems, data) { 
+						return null;
+					},
+					label: function(tooltipItem, data) { 
+						if (tooltipItem.datasetIndex == 0){
+							var value = data.datasets[0].data[tooltipItem.index];
+						}else{
+							var value = data.datasets[1].data[tooltipItem.index];
+						}
+						var label = data.labels[tooltipItem.index];
+						return value + ' Max. Connected Players';
+					}
+				}
+			}
+		}
+	});
+
+});
+//-->
+</script>
+<script>window.__CF$cv$params={r:'a62dfeca289e89da',t:'MTc5NjA4NTE1Mg==',u:'01a22f047ae571c1a086bfe0ad9ab08c',ut:'T6EpY.GwSYuFe79x3HLXkghzfTgPQxmlGzPGRz_yshY-1796085152-1.2.1.1-cC3eNReETsqAjwMG8vh3jSKKcm.fSFNnUri7owVpoSDZfCBR332XB5dYXv9WVK9.r0pWHiYHF9uhyh32fGmHVTzkD1V6fzhDy2UUhIDACIw',i:60};(function(){if(!document.body)return;var l=window.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/precursor/main.js?ray=a62dfeca289e89da',s=document.createElement('script');s.src=o?new URL(u,o).href:u;document.head.appendChild(s);})();</script><script type="module" src="./vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon="{&quot;version&quot;:&quot;2024.11.0&quot;,&quot;token&quot;:&quot;5802833b4ae0419f8a04b7fcaab00c9b&quot;,&quot;spa&quot;:2}" crossorigin="anonymous"></script>
+
+</body></html>
