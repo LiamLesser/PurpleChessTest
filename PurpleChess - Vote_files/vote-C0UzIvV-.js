@@ -1,0 +1,1 @@
+import"./modulepreload-polyfill-B5Qt9EMX.js";import"./loader-Cvb3K3dQ.js";import"./collect-X9clF-qK.js";import"./sidebar-BQ50I4aK.js";const t=document.getElementById("year");t&&(t.textContent=new Date().getFullYear().toString());
