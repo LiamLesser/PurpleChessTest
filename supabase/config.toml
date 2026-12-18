@@ -1,4 +1,0 @@
-project_id = "wgucjikrstoayngqrydm"
-
-[functions.store]
-verify_jwt = false
