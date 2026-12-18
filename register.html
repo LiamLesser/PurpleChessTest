@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html class="dark" lang="en">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PurpleChess | Register</title>
+    <meta name="theme-color" content="#7c3aed" />
+    <link rel="icon" type="image/x-icon" href="./favicon.ico">
+    <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32x32.png">
+    <link rel="icon" type="image/png" sizes="16x16" href="./favicon-16x16.png">
+  <link rel="icon" type="image/png" sizes="any" href="./PurpleChessLogo.png">
+    <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="preload" as="style"
+        href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&family=Press+Start+2P&display=block">
+    <link
+        href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700;900&family=Inter:wght@400;500;600;700&family=Press+Start+2P&family=Orbitron:wght@700;900&family=Rajdhani:wght@500;700&display=block"
+        rel="stylesheet">
+    <link
+        href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block"
+        rel="stylesheet" />
+    <script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#a78bfa',
+                        'primary-fixed': '#c4b5fd',
+                        'primary-container': '#7c3aed',
+                        'on-primary': '#170022',
+                        background: '#10091b',
+                        surface: '#1a1028',
+                        'on-background': '#e9d5ff'
+                    },
+                    fontFamily: {
+                        body: ['Inter', 'sans-serif'],
+                        minecraft: ['Orbitron', 'sans-serif'],
+                        pixel: ['Press Start 2P', 'monospace'],
+                        tech: ['Rajdhani', 'sans-serif']
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        .nav-link {
+            position: relative;
+            transition: color 0.3s ease;
+        }
+
+        .nav-link::after {
+            content: '';
+            position: absolute;
+            bottom: -4px;
+            left: 50%;
+            width: 0;
+            height: 2px;
+            background: #a78bfa;
+            transition: all 0.3s ease;
+            transform: translateX(-50%);
+        }
+
+        .nav-link:hover::after,
+        .nav-link.active::after {
+            width: 100%;
+        }
+
+        .header-gradient {
+            background: linear-gradient(to bottom, rgba(19, 19, 20, 0.8) 0%, rgba(19, 19, 20, 0) 100%);
+        }
+
+        .glass-panel {
+            backdrop-filter: blur(20px);
+            background: rgba(20, 20, 21, 0.6);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .button-shine {
+            position: relative;
+            overflow: hidden;
+        }
+
+        .button-shine::after {
+            content: '';
+            position: absolute;
+            top: -50%;
+            left: -50%;
+            width: 200%;
+            height: 200%;
+            background: linear-gradient(45deg, transparent, rgba(255, 255, 255, 0.1), transparent);
+            transform: rotate(45deg);
+            transition: 0.5s;
+        }
+
+        .button-shine:hover::after {
+            left: 100%;
+            top: 100%;
+        }
+
+        .minecraft-heading {
+            font-family: 'Orbitron', sans-serif;
+            text-shadow: 3px 3px 0px rgba(0, 0, 0, 0.8), 0 0 30px rgba(167, 139, 250, 0.5);
+        }
+    </style>
+    <link rel="stylesheet" href="background.css">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="PurpleChess">
+    
+    <link rel="apple-touch-icon" sizes="180x180" href="./pwa-icons/apple-touch-icon-v10.png">
+    <link rel="manifest" href="./manifest.webmanifest">
+    <script defer src="./pwa-register.js"></script>
+</head>
+
+<body class="bg-background text-on-background font-body overflow-x-hidden pb-20 md:pb-0">
+    
+
+
+
+    <main class="pt-12 px-4 md:px-gutter pb-stack-lg max-w-4xl mx-auto">
+        <section class="glass-panel rounded-[2rem] p-8 md:p-12 mt-10 md:mt-16 border-white/10 shadow-2xl">
+            <div class="text-center mb-10">
+                <span class="text-xs uppercase tracking-[0.3em] text-primary font-tech mb-4 inline-block">New Player Registration</span>
+                <h1 class="minecraft-heading text-4xl md:text-5xl text-white font-black mb-4">Create your account</h1>
+                <p class="text-zinc-400 text-sm md:text-base font-tech max-w-2xl mx-auto">Register now to unlock store benefits, participate in forums, and join the server faster.</p>
+            </div>
+
+            <form id="register-form" class="space-y-6">
+                <div class="grid gap-6 sm:grid-cols-2">
+                    <div class="space-y-3">
+                        <label for="register-username" class="text-xs uppercase tracking-widest text-zinc-500 font-tech">Chess.com Username</label>
+                        <input id="register-username" type="text" placeholder="Your PurpleChess member username"
+                            autocomplete="nickname" minlength="3" maxlength="25" pattern="[A-Za-z0-9_\-]{3,25}"
+                            class="w-full bg-zinc-950/80 border border-white/10 rounded-2xl px-5 py-4 text-white font-tech focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none" required>
+                        <p class="text-xs text-zinc-500 font-tech">Must be a current <a class="text-primary hover:text-primary-fixed" href="https://www.chess.com/club/purplechess" target="_blank" rel="noopener noreferrer">PurpleChess club</a> member.</p>
+                    </div>
+                    <div class="space-y-3">
+                        <label for="register-email" class="text-xs uppercase tracking-widest text-zinc-500 font-tech">Email Address</label>
+                        <input id="register-email" type="email" placeholder="Email address" autocomplete="email"
+                            class="w-full bg-zinc-950/80 border border-white/10 rounded-2xl px-5 py-4 text-white font-tech focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none" required>
+                    </div>
+                </div>
+                <div class="grid gap-6 sm:grid-cols-2">
+                    <div class="space-y-3">
+                        <label for="register-password" class="text-xs uppercase tracking-widest text-zinc-500 font-tech">Password</label>
+                        <input id="register-password" type="password" placeholder="At least 8 characters" autocomplete="new-password" minlength="8"
+                            class="w-full bg-zinc-950/80 border border-white/10 rounded-2xl px-5 py-4 text-white font-tech focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none" required>
+                    </div>
+                    <div class="space-y-3">
+                        <label for="register-confirm" class="text-xs uppercase tracking-widest text-zinc-500 font-tech">Confirm Password</label>
+                        <input id="register-confirm" type="password" placeholder="Confirm password" autocomplete="new-password" minlength="8"
+                            class="w-full bg-zinc-950/80 border border-white/10 rounded-2xl px-5 py-4 text-white font-tech focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none" required>
+                    </div>
+                </div>
+                <p id="auth-status" class="text-sm text-zinc-400 font-tech" role="status" aria-live="polite"></p>
+                <button type="submit"
+                    id="register-submit"
+                    class="button-shine w-full py-4 bg-primary text-on-primary rounded-3xl uppercase tracking-widest font-bold font-tech text-sm hover:bg-primary-fixed transition-colors disabled:opacity-50">Create Account</button>
+            </form>
+
+            <div class="mt-8 text-center text-zinc-400 text-sm font-tech">
+                <p>Already have an account? <a href="login.html" class="text-primary hover:text-primary-fixed">Sign in here</a></p>
+            </div>
+        </section>
+    </main>
+
+     <footer
+        class="w-full border-t border-white/10 mt-10 md:mt-20 bg-zinc-950/80 backdrop-blur-3xl pb-24 md:pb-0 relative z-40">
+        <div class="w-full px-6 md:px-16 py-8 md:py-12 flex flex-col md:flex-row justify-between items-center gap-8">
+            <div class="text-center md:text-left">
+                <div
+                    class="text-xl font-black text-purple-300 font-minecraft mb-4 flex justify-center md:justify-start">
+                    <img loading="lazy" src="./PurpleChessWordmark.png"
+                        class="h-8 md:h-10 object-contain relative z-10 transition-transform" alt="PurpleChess" />
+                </div>
+                <p class="font-tech text-[10px] md:text-xs uppercase tracking-widest text-zinc-500">© 2026 PurpleChess. United by Chess - Driven by Strategy.</p>
+            </div>
+            <div class="flex gap-4">
+                <a href="https://www.chess.com/club/PurpleChess" target="_blank" rel="noopener noreferrer"
+                    aria-label="Visit the PurpleChess Chess.com club"
+                    class="w-10 h-10 glass-panel rounded-lg flex items-center justify-center hover:text-primary transition-colors cursor-pointer">
+                    <span class="material-symbols-outlined" data-icon="language">language</span>
+                </a>
+                <a href="https://www.chess.com/legal/fair-play" target="_blank" rel="noopener noreferrer" aria-label="Chess.com Fair Play Policy"
+                    class="w-10 h-10 glass-panel rounded-lg flex items-center justify-center hover:text-primary transition-colors cursor-pointer">
+                    <span class="material-symbols-outlined" data-icon="policy">policy</span>
+                </a>
+            </div>
+        </div>
+    </footer>
+
+    <script type="module" src="auth/account.js"></script>
+</body>
+
+</html>
