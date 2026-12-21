@@ -1562,6 +1562,7 @@ Deno.serve(async (request) => {
                 && body.action !== "peerHistory"
                 && body.action !== "peerUndo"
                 && body.action !== "peerTransfer"
+                && body.action !== "keyTransfer"
                 && body.action !== "giftRank"
                 && body.action !== "bankOverview"
                 && body.action !== "crateOpen"
