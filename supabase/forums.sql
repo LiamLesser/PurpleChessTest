@@ -1,6 +1,6 @@
 create table if not exists public.forum_profiles (
     user_id uuid primary key references auth.users (id) on delete cascade,
-    username text not null check (username ~ '^[A-Za-z0-9_]{3,20}$'),
+    username text not null check (username ~ '^[A-Za-z0-9_-]{3,25}$'),
     chess_username text,
     avatar_url text,
     is_staff boolean not null default false,
@@ -16,6 +16,12 @@ alter table public.forum_profiles
     add column if not exists chess_username text;
 alter table public.forum_profiles
     add column if not exists avatar_url text;
+
+alter table public.forum_profiles
+    drop constraint if exists forum_profiles_username_check;
+alter table public.forum_profiles
+    add constraint forum_profiles_username_check
+    check (username ~ '^[A-Za-z0-9_-]{3,25}$');
 
 create unique index if not exists forum_profiles_username_lower_idx
     on public.forum_profiles (lower(username));
@@ -34,20 +40,19 @@ declare
     requested_chess_username text;
     requested_avatar_url text;
 begin
-    requested_chess_username := lower(btrim(new.raw_user_meta_data ->> 'chess_username'));
+    requested_chess_username := btrim(new.raw_user_meta_data ->> 'chess_username');
     if requested_chess_username is null
        or requested_chess_username !~ '^[A-Za-z0-9_-]{3,25}$' then
         raise exception 'A valid Chess.com username is required to create a forum account.';
     end if;
 
-    requested_username := new.raw_user_meta_data ->> 'username';
-    if requested_username is null
-       or requested_username !~ '^[A-Za-z0-9_]{3,20}$'
-       or exists (
-           select 1 from public.forum_profiles p
-           where lower(p.username) = lower(requested_username)
-       ) then
-        requested_username := 'PC_' || substr(replace(new.id::text, '-', ''), 1, 17);
+    requested_username := requested_chess_username;
+    requested_chess_username := lower(requested_chess_username);
+    if exists (
+        select 1 from public.forum_profiles p
+        where lower(p.username) = lower(requested_username)
+    ) then
+        raise exception 'A PurpleChess account already uses this Chess.com username.';
     end if;
 
     requested_avatar_url := new.raw_user_meta_data ->> 'avatar_url';
@@ -71,29 +76,41 @@ create trigger on_auth_user_created_forum_profile
 with missing_users as (
     select
         u.id,
-        u.raw_user_meta_data ->> 'username' as requested_username,
+        coalesce(
+            nullif(btrim(u.raw_user_meta_data ->> 'chess_username'), ''),
+            u.raw_user_meta_data ->> 'username'
+        ) as requested_username,
+        case
+            when btrim(u.raw_user_meta_data ->> 'chess_username') ~ '^[A-Za-z0-9_-]{3,25}$'
+            then lower(btrim(u.raw_user_meta_data ->> 'chess_username'))
+        end as requested_chess_username,
         row_number() over (
-            partition by lower(u.raw_user_meta_data ->> 'username')
+            partition by lower(coalesce(
+                nullif(btrim(u.raw_user_meta_data ->> 'chess_username'), ''),
+                u.raw_user_meta_data ->> 'username'
+            ))
             order by u.created_at, u.id
         ) as username_rank
     from auth.users u
     left join public.forum_profiles p on p.user_id = u.id
     where p.user_id is null
 )
-insert into public.forum_profiles (user_id, username)
+insert into public.forum_profiles (user_id, username, chess_username)
 select
     id,
-    case
-        when requested_username ~ '^[A-Za-z0-9_]{3,20}$'
-         and username_rank = 1
-         and not exists (
-             select 1 from public.forum_profiles p
-             where lower(p.username) = lower(missing_users.requested_username)
+    requested_username,
+    requested_chess_username
+from missing_users
+where requested_username ~ '^[A-Za-z0-9_-]{3,25}$'
+  and username_rank = 1
+  and not exists (
+      select 1 from public.forum_profiles p
+      where lower(p.username) = lower(missing_users.requested_username)
+         or (
+             missing_users.requested_chess_username is not null
+             and lower(p.chess_username) = missing_users.requested_chess_username
          )
-        then requested_username
-        else 'PC_' || substr(replace(id::text, '-', ''), 1, 17)
-    end
-from missing_users;
+  );
 
 create table if not exists public.forum_staff (
     user_id uuid primary key references auth.users (id) on delete cascade,
