@@ -2,7 +2,18 @@ alter table public.forum_profiles
     drop constraint if exists forum_profiles_username_check;
 alter table public.forum_profiles
     add constraint forum_profiles_username_check
-    check (username ~ '^[A-Za-z0-9_-]{3,20}$');
+    check (username ~ '^[A-Za-z0-9_-]{3,25}$');
+
+update public.forum_profiles as profile
+set username = profile.chess_username
+where profile.username ~ '^PC_[0-9a-f]{16,17}$'
+  and profile.chess_username ~ '^[A-Za-z0-9_-]{3,25}$'
+  and not exists (
+      select 1
+      from public.forum_profiles as other_profile
+      where other_profile.user_id <> profile.user_id
+        and lower(other_profile.username) = lower(profile.chess_username)
+  );
 
 create or replace function public.create_forum_profile()
 returns trigger
@@ -15,20 +26,19 @@ declare
     requested_chess_username text;
     requested_avatar_url text;
 begin
-    requested_chess_username := lower(btrim(new.raw_user_meta_data ->> 'chess_username'));
+    requested_chess_username := btrim(new.raw_user_meta_data ->> 'chess_username');
     if requested_chess_username is null
        or requested_chess_username !~ '^[A-Za-z0-9_-]{3,25}$' then
         raise exception 'A valid Chess.com username is required to create a forum account.';
     end if;
 
-    requested_username := new.raw_user_meta_data ->> 'username';
-    if requested_username is null
-       or requested_username !~ '^[A-Za-z0-9_-]{3,20}$'
-       or exists (
-           select 1 from public.forum_profiles p
-           where lower(p.username) = lower(requested_username)
-       ) then
-        requested_username := 'PC_' || substr(replace(new.id::text, '-', ''), 1, 17);
+    requested_username := requested_chess_username;
+    requested_chess_username := lower(requested_chess_username);
+    if exists (
+        select 1 from public.forum_profiles p
+        where lower(p.username) = lower(requested_username)
+    ) then
+        raise exception 'A PurpleChess account already uses this Chess.com username.';
     end if;
 
     requested_avatar_url := new.raw_user_meta_data ->> 'avatar_url';
