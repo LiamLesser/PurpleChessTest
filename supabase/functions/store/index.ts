@@ -1528,6 +1528,7 @@ Deno.serve(async (request) => {
         const supabaseUrl = Deno.env.get("SUPABASE_URL");
         const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
         const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+        const bankSchedulerToken = Deno.env.get("BANK_SCHEDULER_TOKEN");
         if (!supabaseUrl || !anonKey || !serviceRoleKey) {
             throw new StoreError("The store service is not configured.", 500);
         }
@@ -1577,7 +1578,7 @@ Deno.serve(async (request) => {
             auth: { autoRefreshToken: false, persistSession: false },
         });
         if (body.action === "bankProcessScheduled") {
-            if (authorization !== `Bearer ${serviceRoleKey}`) {
+            if (!bankSchedulerToken || authorization !== `Bearer ${bankSchedulerToken}`) {
                 throw new StoreError("Scheduled bank processing is not authorized.", 401);
             }
             return jsonResponse(await processBankRecurringTransfers(adminClient));
